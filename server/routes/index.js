@@ -1,0 +1,33 @@
+const router = require('express').Router();
+const { rateLimit } = require('express-rate-limit');
+const a = require('../controllers/auth');
+const c = require('../controllers/admin');
+const v = require('../validators');
+const { authenticate, permit } = require('../middleware/auth');
+const { validate, checkId } = require('../middleware/validate');
+
+const limiter = rateLimit({ windowMs: 15 * 60e3, limit: 20, message: { success: false, message: 'Too many attempts. Try again later' } });
+router.param('id', checkId);
+router.get('/health', (req, res) => res.json({ success: true, message: 'Visakh API is running' }));
+router.post('/auth/register', limiter, validate(v.register), a.register);
+router.post('/auth/login', limiter, validate(v.login), a.login);
+router.post('/auth/refresh', a.refresh);
+router.post('/auth/logout', a.logout);
+router.post('/auth/forgot-password', limiter, validate(v.forgot), a.forgot);
+router.post('/auth/reset-password', limiter, validate(v.reset), a.reset);
+router.get('/settings', c.getSettings);
+
+router.use(['/users', '/staff', '/roles', '/settings'], authenticate);
+router.get('/users/me', a.me);
+router.patch('/users/me', validate(v.profile), a.updateMe);
+router.patch('/users/me/password', limiter, validate(v.changePassword), a.changePassword);
+router.get('/staff', permit('staff.manage'), validate(v.list, 'query'), c.listStaff);
+router.post('/staff', permit('staff.manage'), validate(v.staffCreate), c.createStaff);
+router.get('/staff/:id', permit('staff.manage'), c.getStaff);
+router.patch('/staff/:id', permit('staff.manage'), validate(v.staffUpdate), c.updateStaff);
+router.patch('/staff/:id/status', permit('staff.manage'), validate(v.status), c.setStatus);
+router.delete('/staff/:id', permit('staff.manage'), c.deleteStaff);
+router.get('/roles', permit('staff.manage'), c.listRoles);
+router.patch('/roles/:id', permit('roles.manage'), validate(v.role), c.updateRole);
+router.put('/settings', permit('settings.write'), validate(v.settings), c.updateSettings);
+module.exports = router;
